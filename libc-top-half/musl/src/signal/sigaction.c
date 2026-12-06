@@ -133,8 +133,7 @@ static void __default_handler(int sig) {
 #endif
 		case SIGURG:
 		case SIGWINCH:
-			SIG_IGN(sig);
-			break;
+			return;
 
 		// Default behavior: "continue".
 		case SIGCONT:
@@ -170,6 +169,18 @@ static void __default_handler(int sig) {
 			break;
 	}
 }
+
+static void __invoke_default_handler(int sig) {
+	/*
+	 * The WASIX callback is registered at startup, before a program is
+	 * required to call sigaction().  Materialize the built-in handler in the
+	 * function table before the first default-disposition signal arrives.
+	 */
+	if (default_handler == NULL) {
+		default_handler = &__default_handler;
+	}
+	default_handler(sig);
+}
 #endif
 
 static sighandler_t handlers[_NSIG];
@@ -187,12 +198,14 @@ void __wasm_signal(int sig) {
 	struct k_sigaction ksa = __eintr_handler_callbacks[sig];
 	UNLOCK(__eintr_handler_lock);
 
-	if (ksa.handler != 0) {
+	if (ksa.handler == SIG_IGN) {
+		return;
+	} else if (ksa.handler != 0 && ksa.handler != SIG_DFL) {
 		ksa.handler(sig);
 	} else {
 		unsigned long set[_NSIG/(8*sizeof(long))];
 		__block_all_sigs(&set);
-		default_handler(sig);
+		__invoke_default_handler(sig);
 		__restore_sigs(&set);
 	}
 }

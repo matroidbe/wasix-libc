@@ -502,6 +502,20 @@ __wasi_errno_t __wasi_proc_id(
     return (uint16_t) ret;
 }
 
+int32_t __imported_wasix_32v1_proc_rlimit_get(int32_t arg0, int32_t arg1, int32_t arg2) __attribute__((
+    __import_module__("wasix_32v1"),
+    __import_name__("proc_rlimit_get")
+));
+
+__wasi_errno_t __wasi_proc_rlimit_get(
+    uint32_t resource,
+    uint64_t *retptr0,
+    uint64_t *retptr1
+){
+    int32_t ret = __imported_wasix_32v1_proc_rlimit_get((int32_t) resource, (intptr_t) retptr0, (intptr_t) retptr1);
+    return (uint16_t) ret;
+}
+
 int32_t __imported_wasix_32v1_proc_parent(int32_t arg0, int32_t arg1) __attribute__((
     __import_module__("wasix_32v1"),
     __import_name__("proc_parent")
@@ -1278,4 +1292,3 @@ __wasi_errno_t __wasi_context_destroy(
     int32_t ret = __imported_wasix_32v1_context_destroy((int64_t) context);
     return (uint16_t) ret;
 }
-

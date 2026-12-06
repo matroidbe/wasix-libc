@@ -52,6 +52,14 @@ int __wasilibc_nocwd_openat_nomode(int fd, const char *path, int oflag) {
       return -1;
   }
 
+  // A directory descriptor is opened read-only, but its contents are
+  // metadata and POSIX permits both fsync() and fdatasync() to establish the
+  // same directory durability barrier.  Request both capabilities explicitly;
+  // otherwise fdatasync() is rejected by the WASI rights check before the
+  // runtime can synchronize the retained open directory description.
+  if ((oflag & O_DIRECTORY) != 0)
+    max |= __WASI_RIGHTS_FD_DATASYNC | __WASI_RIGHTS_FD_SYNC;
+
   // Ensure that we can actually obtain the minimal rights needed.
   __wasi_fdstat_t fsb_cur;
   __wasi_errno_t error = __wasi_fd_fdstat_get(fd, &fsb_cur);

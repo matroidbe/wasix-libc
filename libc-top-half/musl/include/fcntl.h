@@ -190,11 +190,9 @@ struct f_owner_ex {
 #ifdef __wasilibc_unmodified_upstream /* WASI has no name_to_handle_at */
 #define MAX_HANDLE_SZ 128
 #endif
-#ifdef __wasilibc_unmodified_upstream /* WASI has no syc_file_range */
 #define SYNC_FILE_RANGE_WAIT_BEFORE 1
 #define SYNC_FILE_RANGE_WRITE 2
 #define SYNC_FILE_RANGE_WAIT_AFTER 4
-#endif
 #ifdef __wasilibc_unmodified_upstream /* WASI has no splice */
 #define SPLICE_F_MOVE 1
 #define SPLICE_F_NONBLOCK 2
@@ -212,8 +210,8 @@ int open_by_handle_at(int, struct file_handle *, int);
 #ifdef __wasilibc_unmodified_upstream /* WASI has no readahead */
 ssize_t readahead(int, off_t, size_t);
 #endif
-#ifdef __wasilibc_unmodified_upstream /* WASI has no splice, syc_file_range, or tee */
 int sync_file_range(int, off_t, off_t, unsigned);
+#ifdef __wasilibc_unmodified_upstream /* WASI has no splice or tee */
 ssize_t vmsplice(int, const struct iovec *, size_t, unsigned);
 ssize_t splice(int, off_t *, int, off_t *, size_t, unsigned);
 ssize_t tee(int, int, size_t, unsigned);

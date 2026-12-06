@@ -35,6 +35,13 @@ pid_t waitpid(pid_t pid, int *status, int options)
 		errno = ret;
 		return -1;
 	} else {
+		if (code.tag == __WASI_JOIN_STATUS_TYPE_NOTHING) {
+			if (status != NULL) {
+				*status = 0;
+			}
+			return 0;
+		}
+
 		// Read the PID
 		if (opid.tag == __WASI_OPTION_SOME) {
 			pid = opid.u.some;
@@ -44,14 +51,18 @@ pid_t waitpid(pid_t pid, int *status, int options)
 		}
 
 		// Build the status code depending on what happened
-		if (code.tag == __WASI_JOIN_STATUS_TYPE_NOTHING) {
-			*status = 0;
-		} else if (code.tag == __WASI_JOIN_STATUS_TYPE_EXIT_NORMAL) {
-			*status = W_EXITCODE(code.u.exit_normal, 0);
+		if (code.tag == __WASI_JOIN_STATUS_TYPE_EXIT_NORMAL) {
+			if (status != NULL) {
+				*status = W_EXITCODE(code.u.exit_normal, 0);
+			}
 		} else if (code.tag == __WASI_JOIN_STATUS_TYPE_EXIT_SIGNAL) {
-			*status = W_EXITCODE(code.u.exit_signal.exit_code, code.u.exit_signal.signal);
+			if (status != NULL) {
+				*status = W_EXITCODE(code.u.exit_signal.exit_code, code.u.exit_signal.signal);
+			}
 		} else if (code.tag == __WASI_JOIN_STATUS_TYPE_STOPPED) {
-			*status = W_STOPCODE(code.u.stopped);
+			if (status != NULL) {
+				*status = W_STOPCODE(code.u.stopped);
+			}
 		} else {
 			errno = EUNKNOWN;
 			return -1;

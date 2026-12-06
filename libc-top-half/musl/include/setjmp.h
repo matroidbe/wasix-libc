@@ -48,7 +48,13 @@ _Noreturn void _longjmp (jmp_buf, int);
 #if defined(_POSIX_SOURCE) || defined(_POSIX_C_SOURCE) || \
 	defined(_XOPEN_SOURCE) || defined(_GNU_SOURCE) || defined(_BSD_SOURCE)
 	typedef jmp_buf sigjmp_buf;
+#ifndef __WASIX_LIBC_BUILDING_SETJMP
+	int __wasilibc_sigsetjmp_save(sigjmp_buf, int);
+#define sigsetjmp(buf, savesigs) \
+	(__wasilibc_sigsetjmp_save((buf), (savesigs)), setjmp((buf)))
+#else
 	int sigsetjmp(sigjmp_buf, int) __setjmp_attr;
+#endif
 	_Noreturn void siglongjmp(sigjmp_buf, int);
 #endif
 

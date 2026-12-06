@@ -1612,6 +1612,7 @@ swprintf
 swscanf
 symlink
 symlinkat
+sync_file_range
 sysconf
 syslog
 system

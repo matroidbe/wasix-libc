@@ -4400,6 +4400,14 @@ __wasi_errno_t __wasi_proc_id(
     __wasi_pid_t *retptr0
 ) __attribute__((__warn_unused_result__));
 /**
+ * Returns the current and maximum resource limit for the current process
+ */
+__wasi_errno_t __wasi_proc_rlimit_get(
+    uint32_t resource,
+    uint64_t *retptr0,
+    uint64_t *retptr1
+) __attribute__((__warn_unused_result__));
+/**
  * Returns the parent handle of a particular process
  */
 __wasi_errno_t __wasi_proc_parent(

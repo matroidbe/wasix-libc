@@ -1,13 +1,18 @@
 #include <unistd.h>
 #include <stdlib.h>
 #include <errno.h>
+#include <stdint.h>
 #include <__macro_PAGESIZE.h>
 
-// Bare-bones implementation of sbrk.
+/*
+ * Every positive call owns exactly the interval it returns. Runtime facilities
+ * may grow linear memory between calls, so callers must not infer ownership
+ * from a later sbrk(0) or assume that independently acquired intervals are
+ * consecutive.
+ */
 void *sbrk(intptr_t increment) {
-    // sbrk(0) returns the current memory size.
     if (increment == 0) {
-        // The wasm spec doesn't guarantee that memory.grow of 0 always succeeds.
+        // The wasm spec doesn't guarantee that memory.grow of 0 succeeds.
         return (void *)(__builtin_wasm_memory_size(0) * PAGESIZE);
     }
 
@@ -28,5 +33,17 @@ void *sbrk(intptr_t increment) {
         return (void *)-1;
     }
 
-    return (void *)(old * PAGESIZE);
+    if (old > UINTPTR_MAX / PAGESIZE) {
+        errno = ENOMEM;
+        return (void *)-1;
+    }
+    old *= PAGESIZE;
+    if ((uintptr_t)increment > UINTPTR_MAX - old) {
+        /* memory.grow has already reserved this terminal interval, but its
+           one-past end is not representable in the guest pointer width. Do
+           not transfer an interval with a wrapping end to the caller. */
+        errno = ENOMEM;
+        return (void *)-1;
+    }
+    return (void *)old;
 }

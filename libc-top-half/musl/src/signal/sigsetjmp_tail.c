@@ -1,6 +1,7 @@
 #include <setjmp.h>
 #include <signal.h>
 #include <errno.h>
+#include <string.h>
 #ifdef __wasilibc_unmodified_upstream
 #include "syscall.h"
 #endif
@@ -15,3 +16,17 @@ hidden int __sigsetjmp_tail(sigjmp_buf jb, int ret)
 	return EINVAL;
 #endif
 }
+
+#if !defined(__wasilibc_unmodified_upstream) && defined(__wasm_exception_handling__)
+int __wasilibc_sigsetjmp_save(sigjmp_buf jb, int savesigs)
+{
+	jb->__fl = savesigs ? 1 : 0;
+	if (!savesigs) {
+		return 0;
+	}
+
+	memset(jb->__ss, 0, sizeof jb->__ss);
+	pthread_sigmask(SIG_SETMASK, NULL, (sigset_t *)jb->__ss);
+	return 0;
+}
+#endif

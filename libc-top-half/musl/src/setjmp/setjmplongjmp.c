@@ -1,4 +1,5 @@
 #ifndef __wasilibc_unmodified_upstream
+#define __WASIX_LIBC_BUILDING_SETJMP
 #include <setjmp.h>
 
 #  ifdef __wasm_exception_handling__
@@ -93,9 +94,11 @@ int setjmp (jmp_buf buf) {
 
 #  endif
 
+#  ifndef __wasm_exception_handling__
 // TODO: ignoring signal masking for now
 int sigsetjmp(jmp_buf  buf, int savesigs) {
     return setjmp(buf);
 }
+#  endif
 
 #endif

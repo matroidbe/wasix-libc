@@ -12,6 +12,16 @@
 // WebAssembly doesn't support shrinking linear memory.
 #define MORECORE_CANNOT_TRIM 1
 
+// WASIX runtime facilities such as MAP_SHARED and dynamic linking also grow
+// linear memory. Consecutive MORECORE calls therefore are not contractually
+// contiguous even though each individual sbrk segment is exclusive.
+#define MORECORE_CONTIGUOUS 0
+
+// WASIX sbrk returns an exclusive segment of exactly the requested size.
+// dlmalloc must not infer that size from a later sbrk(0): another thread or a
+// direct caller can advance the logical break between those two calls.
+#define MORECORE_RETURNS_EXACT_SIZE 1
+
 // Disable sanity checks to reduce code size.
 #define ABORT __builtin_unreachable()
 

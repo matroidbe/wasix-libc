@@ -3,6 +3,7 @@
 #include <unistd.h>
 #include <errno.h>
 #include <limits.h>
+#include <stdint.h>
 
 extern char **__wasilibc_environ;
 
@@ -64,15 +65,31 @@ int __execvpe(const char *file, char *const argv[], char *const envp[])
 #else
 char *__wasilibc_exec_combine_strings(char *const strings[])
 {
-	int combined_len = 0;
-	for (char **ptr = (char **)strings; *ptr != NULL; ptr++)
+	size_t combined_len = 0;
+	for (char **ptr = (char **)strings; strings != NULL && *ptr != NULL; ptr++)
 	{
-		combined_len += strlen(*ptr) + 1;
+		size_t len = strlen(*ptr);
+		if (len == SIZE_MAX || combined_len > SIZE_MAX - len - 1)
+		{
+			errno = E2BIG;
+			return NULL;
+		}
+		combined_len += len + 1;
 	}
 
-	char *combined = malloc((combined_len + 1));
+	if (combined_len == SIZE_MAX)
+	{
+		errno = E2BIG;
+		return NULL;
+	}
+	char *combined = malloc(combined_len + 1);
+	if (combined == NULL)
+	{
+		errno = ENOMEM;
+		return NULL;
+	}
 	char *combined_p = combined;
-	for (char **ptr = (char **)strings; *ptr != NULL; ptr++)
+	for (char **ptr = (char **)strings; strings != NULL && *ptr != NULL; ptr++)
 	{
 		memcpy(combined_p, *ptr, strlen(*ptr));
 		combined_p += strlen(*ptr);
@@ -87,20 +104,28 @@ char *__wasilibc_exec_combine_strings(char *const strings[])
 int __execvpe(const char *path, char *const argv[], char *const envp[], uint8_t use_path)
 {
 	char *combined_argv = __wasilibc_exec_combine_strings(argv);
+	if (combined_argv == NULL)
+		return -1;
 	char *combined_env = __wasilibc_exec_combine_strings(envp);
+	if (combined_env == NULL)
+	{
+		free(combined_argv);
+		return -1;
+	}
 
 	int e = __wasi_proc_exec3(
 		path, combined_argv, combined_env,
 		use_path ? __WASI_BOOL_TRUE : __WASI_BOOL_FALSE, getenv("PATH"));
+	/* proc_exec3 has consumed both buffers before returning. On vfork success
+	   this is the last point before longjmp restores the shared parent image. */
+	free(combined_argv);
+	free(combined_env);
 #ifdef __wasm_exception_handling__
 	extern _Noreturn void __vfork_restore();
 	if (e == 0) {
 		__vfork_restore();
 	}
 #endif
-
-	free(combined_argv);
-	free(combined_env);
 
 	// A return from proc_exec automatically means it failed
 	errno = e;

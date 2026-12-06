@@ -54,9 +54,6 @@
 #include <emscripten/trace.h>
 #endif
 
-// Defind by the linker to have the address of the start of the heap.
-extern unsigned char __heap_base;
-
 // Behavior of right shifting a signed integer is compiler implementation defined.
 static_assert((((int32_t)0x80000000U) >> 31) == -1, "This malloc implementation requires that right-shifting a signed integer produces a sign-extending (arithmetic) shift!");
 
@@ -110,7 +107,7 @@ typedef struct RootRegion
   uint8_t* endPtr;
 } RootRegion;
 
-#if defined(__EMSCRIPTEN_PTHREADS__)
+#if defined(__EMSCRIPTEN_PTHREADS__) || defined(_REENTRANT)
 // In multithreaded builds, use a simple global spinlock strategy to acquire/release access to the memory allocator.
 static volatile uint8_t multithreadingLock = 0;
 #define MALLOC_ACQUIRE() while(__sync_lock_test_and_set(&multithreadingLock, 1)) { while(multithreadingLock) { /*nop*/ } }
@@ -539,38 +536,24 @@ static bool claim_more_memory(size_t numBytes)
   validate_memory_regions();
 #endif
 
-  uint8_t *startPtr;
-  uint8_t *endPtr;
-  do {
-    // If this is the first time we're called, see if we can use
-    // the initial heap memory set up by wasm-ld.
-    if (!listOfAllRegions) {
-      unsigned char *heap_end = sbrk(0);
-      if (numBytes <= (size_t)(heap_end - &__heap_base)) {
-        startPtr = &__heap_base;
-        endPtr = heap_end;
-	break;
-      }
-    }
+  // Runtime facilities can grow linear memory without transferring ownership
+  // to this allocator. Claim only the exact interval returned by positive
+  // sbrk; sbrk(0) is an address-space frontier, not an ownership boundary.
+  numBytes = (numBytes + (PAGE_SIZE-1)) & -PAGE_SIZE;
 
-    // Round numBytes up to the nearest page size.
-    numBytes = (numBytes + (PAGE_SIZE-1)) & -PAGE_SIZE;
-
-    // Claim memory via sbrk
-    startPtr = (uint8_t*)sbrk(numBytes);
-    if ((intptr_t)startPtr == -1)
-    {
+  uint8_t *startPtr = (uint8_t*)sbrk(numBytes);
+  if ((intptr_t)startPtr == -1)
+  {
 #ifdef EMMALLOC_VERBOSE
-      MAIN_THREAD_ASYNC_EM_ASM(console.error('claim_more_memory: sbrk failed!'));
+    MAIN_THREAD_ASYNC_EM_ASM(console.error('claim_more_memory: sbrk failed!'));
 #endif
-      return false;
-    }
+    return false;
+  }
 #ifdef EMMALLOC_VERBOSE
-    MAIN_THREAD_ASYNC_EM_ASM(console.log('claim_more_memory: claimed 0x' + ($0>>>0).toString(16) + ' - 0x' + ($1>>>0).toString(16) + ' (' + ($2>>>0) + ' bytes) via sbrk()'), startPtr, startPtr + numBytes, numBytes);
+  MAIN_THREAD_ASYNC_EM_ASM(console.log('claim_more_memory: claimed 0x' + ($0>>>0).toString(16) + ' - 0x' + ($1>>>0).toString(16) + ' (' + ($2>>>0) + ' bytes) via sbrk()'), startPtr, startPtr + numBytes, numBytes);
 #endif
-    assert(HAS_ALIGNMENT(startPtr, alignof(size_t)));
-    endPtr = startPtr + numBytes;
-  } while (0);
+  assert(HAS_ALIGNMENT(startPtr, alignof(size_t)));
+  uint8_t *endPtr = startPtr + numBytes;
 
   // Create a sentinel region at the end of the new heap block
   Region *endSentinelRegion = (Region*)(endPtr - sizeof(Region));

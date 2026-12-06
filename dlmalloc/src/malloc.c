@@ -4172,6 +4172,15 @@ static void* sys_alloc(mstate m, size_t nb) {
   if (HAVE_MORECORE && tbase == CMFAIL) { /* Try noncontiguous MORECORE */
     if (asize < HALF_MAX_SIZE_T) {
       char* br = CMFAIL;
+#if defined(MORECORE_RETURNS_EXACT_SIZE) && MORECORE_RETURNS_EXACT_SIZE
+      ACQUIRE_MALLOC_GLOBAL_LOCK();
+      br = (char*)(CALL_MORECORE(asize));
+      RELEASE_MALLOC_GLOBAL_LOCK();
+      if (br != CMFAIL) {
+        tbase = br;
+        tsize = asize;
+      }
+#else
       char* end = CMFAIL;
       ACQUIRE_MALLOC_GLOBAL_LOCK();
       br = (char*)(CALL_MORECORE(asize));
@@ -4184,6 +4193,7 @@ static void* sys_alloc(mstate m, size_t nb) {
           tsize = ssize;
         }
       }
+#endif
     }
   }
 

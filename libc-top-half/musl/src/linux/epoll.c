@@ -2,6 +2,8 @@
 #include <sys/epoll.h>
 #include <signal.h>
 #include <errno.h>
+#include <fcntl.h>
+#include <unistd.h>
 
 int epoll_create(int size)
 {
@@ -17,7 +19,27 @@ int epoll_create(int size)
 
 int epoll_create1(int flags)
 {
-    return epoll_create(0);
+    int fd;
+
+    if (flags & ~EPOLL_CLOEXEC) {
+        errno = EINVAL;
+        return -1;
+    }
+
+    fd = epoll_create(0);
+    if (fd < 0) {
+        return -1;
+    }
+
+    if ((flags & EPOLL_CLOEXEC) && fcntl(fd, F_SETFD, FD_CLOEXEC) < 0) {
+        int saved_errno = errno;
+
+        close(fd);
+        errno = saved_errno;
+        return -1;
+    }
+
+    return fd;
 }
 
 int epoll_ctl(int fd, int op, int fd2, struct epoll_event *ev)

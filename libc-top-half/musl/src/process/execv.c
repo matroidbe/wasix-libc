@@ -7,6 +7,7 @@ extern char **__environ;
 #include <stdlib.h>
 #include <errno.h>
 #include <wasi/api.h>
+char *__wasilibc_exec_combine_strings(char *const strings[]);
 #endif
 
 int execv(const char *path, char *const argv[])
@@ -14,22 +15,16 @@ int execv(const char *path, char *const argv[])
 #ifdef __wasilibc_unmodified_upstream
 	return execve(path, argv, __environ);
 #else
-	int combined_len = 0;
-	for (char **argvp = (char **)argv; *argvp != NULL; argvp++) {
-		combined_len += strlen(*argvp) + 1;
+	char *combined_argv = __wasilibc_exec_combine_strings(argv);
+	if (combined_argv == NULL) {
+		return -1;
 	}
 
-	char *combined_argv = malloc((combined_len + 1));
-	char *combined_argv_p = combined_argv;
-	for (char **argvp = (char **)argv; *argvp != NULL; argvp++) {
-		memcpy(combined_argv_p, *argvp, strlen(*argvp));
-		combined_argv_p += strlen(*argvp);
-		*combined_argv_p = '\n';
-		combined_argv_p++;
-	}
-	*combined_argv_p = 0;
-	
 	int e = __wasi_proc_exec3(path, combined_argv, NULL, 0, NULL);
+	/* A successful vfork+exec returns in the shared parent image immediately
+	   before the restore longjmp. Release child marshaling storage first so
+	   every backend launch returns the parent heap to its prior plateau. */
+	free(combined_argv);
 #ifdef __wasm_exception_handling__
 	extern _Noreturn void __vfork_restore();
 	if (e == 0) {
@@ -37,7 +32,7 @@ int execv(const char *path, char *const argv[])
 	}
 #endif
 
-	// A return from proc_exec automatically means it failed
+	// Any ordinary return from proc_exec means it failed.
 	errno = e;
 	return -1;
 #endif

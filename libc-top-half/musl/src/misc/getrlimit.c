@@ -2,6 +2,12 @@
 #include <errno.h>
 #ifdef __wasilibc_unmodified_upstream
 #include "syscall.h"
+#else
+#include <wasi/api.h>
+#endif
+
+#ifndef SYSCALL_RLIM_INFINITY
+#define SYSCALL_RLIM_INFINITY RLIM_INFINITY
 #endif
 
 #define FIX(x) do{ if ((x)>=SYSCALL_RLIM_INFINITY) (x)=RLIM_INFINITY; }while(0)
@@ -24,8 +30,17 @@ int getrlimit(int resource, struct rlimit *rlim)
 	FIX(rlim->rlim_cur);
 	FIX(rlim->rlim_max);
 #else
-    rlim->rlim_cur = RLIM_INFINITY;
-	rlim->rlim_max = RLIM_INFINITY;
+	uint64_t rlim_cur;
+	uint64_t rlim_max;
+	__wasi_errno_t error = __wasi_proc_rlimit_get(resource, &rlim_cur, &rlim_max);
+	if (error != __WASI_ERRNO_SUCCESS) {
+		errno = error;
+		return -1;
+	}
+	rlim->rlim_cur = rlim_cur;
+	rlim->rlim_max = rlim_max;
+	FIX(rlim->rlim_cur);
+	FIX(rlim->rlim_max);
 #endif
 	return 0;
 }
