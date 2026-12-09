@@ -29,9 +29,34 @@ int setitimer(int which, const struct itimerval *restrict new, struct itimerval 
 	}
 	return syscall(SYS_setitimer, which, new, old);
 #else
-	__wasi_timestamp_t ts = (new->it_interval.tv_sec * (time_t)1000000000) + (new->it_interval.tv_usec * 1000);
+	/* it_value is when the timer first expires (zero disarms it); a non-zero
+	 * it_interval makes it periodic. The runtime keeps one duration per
+	 * signal, so a periodic timer repeats every it_value: callers that arm a
+	 * one-shot timer (it_interval zero, as PostgreSQL's timeout.c does) get
+	 * exactly what they asked for. Only ITIMER_REAL (SIGALRM) exists. */
+	if (which != ITIMER_REAL) {
+		errno = EINVAL;
+		return -1;
+	}
+	if (new->it_value.tv_usec < 0 || new->it_value.tv_usec >= 1000000 ||
+	    new->it_interval.tv_usec < 0 || new->it_interval.tv_usec >= 1000000 ||
+	    new->it_value.tv_sec < 0 || new->it_interval.tv_sec < 0) {
+		errno = EINVAL;
+		return -1;
+	}
+	if (old) {
+		/* The runtime cannot report the time left on the previous timer. */
+		old->it_interval.tv_sec = 0;
+		old->it_interval.tv_usec = 0;
+		old->it_value.tv_sec = 0;
+		old->it_value.tv_usec = 0;
+	}
+	__wasi_timestamp_t ts = ((__wasi_timestamp_t)new->it_value.tv_sec * 1000000000ULL)
+		+ ((__wasi_timestamp_t)new->it_value.tv_usec * 1000ULL);
+	__wasi_bool_t repeat = (new->it_interval.tv_sec || new->it_interval.tv_usec)
+		? __WASI_BOOL_TRUE : __WASI_BOOL_FALSE;
 
-	int ret = __wasi_proc_raise_interval((__wasi_signal_t)__WASI_SIGNAL_ALRM, ts, __WASI_BOOL_TRUE);
+	int ret = __wasi_proc_raise_interval((__wasi_signal_t)__WASI_SIGNAL_ALRM, ts, repeat);
 	if (ret != 0) {
 		errno = ret;
 		return -1;
