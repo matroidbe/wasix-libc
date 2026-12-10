@@ -232,19 +232,26 @@ mode_t umask(mode_t mode) {
     return mode;
 }
 
+// WASI does not have the concept of mode/umask, so the mode is ignored. The
+// file must still exist: callers (PostgreSQL's CREATE TABLESPACE) rely on
+// chmod failing with ENOENT for a missing path.
 int chmod(const char *path, mode_t mode) {
-    // WASI does not have the concept of mode/umask
-    return 0;
+    struct stat st;
+    return stat(path, &st);
 }
 
 int fchmod(int fd, mode_t mode) {
-    // WASI does not have the concept of mode/umask
-    return 0;
+    struct stat st;
+    return fstat(fd, &st);
 }
 
 int fchmodat(int fd, const char *path, mode_t mode, int flag) {
-    // WASI does not have the concept of mode/umask
-    return 0;
+    struct stat st;
+    if (flag & ~AT_SYMLINK_NOFOLLOW) {
+        errno = EINVAL;
+        return -1;
+    }
+    return fstatat(fd, path, &st, flag);
 }
 
 DIR *opendir(const char *dirname) {
